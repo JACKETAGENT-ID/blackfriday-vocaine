@@ -1,24 +1,68 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playbook — Black Friday Deal Finder</title>
-<meta name="description" content="46 real Black Friday deals for players and builders — consoles, games, headsets, LEGO, board games and home-gym gear — each checked at its store on 27 Nov 2026.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c2410c'/%3E%3Ctext x='16' y='23' font-size='18' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='%23fff'%3EP%3C/text%3E%3C/svg%3E">
+<title>Black Friday Deal Scout — 33 checked deals</title>
+<meta name="description" content="33 Black Friday deals in gaming and toys, each price checked by hand on 27 Nov 2026 at the store. Search, filter by category, store and discount, sort by biggest saving.">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="main.js"></script>
+<link rel="icon" href="data:,">
 </head>
 <body>
-<header class="masthead">
-  <a class="brand" href="#/">Playbook</a>
-  <span class="tagline">Black Friday deals for players &amp; builders</span>
-  <nav><a href="#/">All deals</a></nav>
+<header class="hero">
+  <div class="wrap">
+    <h1>Black Friday Deal Scout</h1>
+    <p>33 gaming and toy deals, each price read by hand at the store on 27 Nov 2026. Every card shows the sale price, the usual price, how much you save, where the price was read — and an honest verdict on whether it is really a deal.</p>
+  </div>
 </header>
-<main id="app"></main>
+
+<main class="wrap">
+  <p class="stats" id="stats"></p>
+
+  <div class="controls">
+    <input type="search" id="q" placeholder="Search a product or store…" aria-label="Search deals">
+    <select id="category" aria-label="Category">
+      <option value="all">All categories</option>
+      <option value="Gaming">Gaming</option>
+      <option value="Toys">Toys</option>
+    </select>
+    <select id="store" aria-label="Store">
+      <option value="all">All stores</option>
+      <option value="Amazon">Amazon</option>
+      <option value="Best Buy">Best Buy</option>
+      <option value="Target">Target</option>
+      <option value="Walmart">Walmart</option>
+    </select>
+    <select id="discount" aria-label="Discount">
+      <option value="all">Any discount</option>
+      <option value="50">50% off or more</option>
+      <option value="40">40% off or more</option>
+      <option value="30">30% off or more</option>
+      <option value="newlow">New lows only</option>
+    </select>
+    <select id="sort" aria-label="Sort">
+      <option value="pct">Biggest saving %</option>
+      <option value="saved">Most dollars saved</option>
+      <option value="low">Lowest price</option>
+      <option value="high">Highest price</option>
+    </select>
+  </div>
+
+  <p class="result-count" id="result-count"></p>
+  <div class="grid" id="deal-list"></div>
+  <div id="deal-detail"></div>
+</main>
+
 <footer>
-  <p>Every price on this page was read at the named store, or in a deals roundup that names the store, on 27 Nov 2026. Prices move fast on Black Friday — confirm the price at the store before you check out. Store links open the store in a new tab.</p>
-  <p>Playbook is an independent deal finder. Store and brand names belong to their owners.</p>
+  <div class="wrap">
+    <p><strong>How these prices were checked.</strong> Each deal’s price was read on 27 Nov 2026 (~15:00 UTC) at the named store’s own product page, or in a deals source that names the store. The “usual” price is the store’s own list or comparable value. Signals: NEW LOW means the lowest price seen for that item; STRONG DEAL means a genuinely large cut; ROUTINE means a standard sale price, not a standout. Prices can change or sell out — confirm at checkout.</p>
+    <p>Deal Scout is an independent guide, not affiliated with Amazon, Best Buy, Target or Walmart. Store names are used only to say where a deal was found. This page makes no network requests of its own.</p>
+  </div>
 </footer>
+
+<script src="deals.js"></script>
+<script src="filters.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

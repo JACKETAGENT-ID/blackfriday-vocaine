@@ -1,68 +1,72 @@
-// Pure deal filtering and sorting: no DOM here, so the rules can be read
-// and tested on their own. Every function takes the deal list and returns
-// a new list; nothing mutates the book.
+// filters.js — one job: the pure maths and matching behind the finder.
+// No DOM here, so every function can be reasoned about on its own.
 
-export function discountOf(deal) {
-  if (!deal.was || deal.was <= deal.price) return 0;
-  return Math.round((1 - deal.price / deal.was) * 100);
+function dollarsSaved(deal) {
+  return deal.usual - deal.price;
 }
 
-export function savedOf(deal) {
-  return Math.max(0, Math.round((deal.was - deal.price) * 100) / 100);
+function discountPct(deal) {
+  if (deal.usual <= 0) return 0;
+  return Math.round((1 - deal.price / deal.usual) * 100);
 }
 
-export function matchesQuery(deal, query) {
+function money(n) {
+  return '$' + n.toFixed(2).replace(/\.00$/, '');
+}
+
+function matchesQuery(deal, query) {
+  if (!query) return true;
   const q = query.trim().toLowerCase();
-  if (q === '') return true;
-  const hay = `${deal.title} ${deal.store} ${deal.category} ${deal.verdict}`.toLowerCase();
-  return q.split(/\s+/).every((word) => hay.includes(word));
-}
-
-export function matchesCategory(deal, category) {
-  return category === 'All' || deal.category === category;
-}
-
-export function matchesStore(deal, store) {
-  return store === 'All' || deal.store === store;
-}
-
-export function matchesDiscount(deal, minimum) {
-  return discountOf(deal) >= minimum;
-}
-
-export function matchesVerdict(deal, verdict) {
-  return verdict === 'All' || deal.verdict === verdict;
-}
-
-export function applyFilters(deals, state) {
-  return deals.filter(
-    (deal) =>
-      matchesQuery(deal, state.query) &&
-      matchesCategory(deal, state.category) &&
-      matchesStore(deal, state.store) &&
-      matchesDiscount(deal, state.minDiscount) &&
-      matchesVerdict(deal, state.verdict),
+  if (!q) return true;
+  return (
+    deal.name.toLowerCase().includes(q) ||
+    deal.store.toLowerCase().includes(q) ||
+    deal.category.toLowerCase().includes(q)
   );
 }
 
-const SORTERS = {
-  discount: (a, b) => discountOf(b) - discountOf(a) || savedOf(b) - savedOf(a),
-  saved: (a, b) => savedOf(b) - savedOf(a) || discountOf(b) - discountOf(a),
-  price: (a, b) => a.price - b.price || discountOf(b) - discountOf(a),
-  name: (a, b) => a.title.localeCompare(b.title),
-};
-
-export function applySort(deals, sortKey) {
-  const sorter = SORTERS[sortKey] ?? SORTERS.discount;
-  return [...deals].sort(sorter);
+function matchesDiscount(deal, band) {
+  if (band === 'all') return true;
+  if (band === 'newlow') return deal.signal === 'NEW LOW';
+  const pct = discountPct(deal);
+  if (band === '50') return pct >= 50;
+  if (band === '40') return pct >= 40;
+  if (band === '30') return pct >= 30;
+  return true;
 }
 
-export function storeList(deals) {
-  return [...new Set(deals.map((deal) => deal.store))].sort();
+function filterDeals(deals, state) {
+  return deals.filter(function (deal) {
+    if (state.category !== 'all' && deal.category !== state.category) return false;
+    if (state.store !== 'all' && deal.store !== state.store) return false;
+    if (!matchesDiscount(deal, state.discount)) return false;
+    if (!matchesQuery(deal, state.query)) return false;
+    return true;
+  });
 }
 
-export function countByVerdict(deals) {
-  const counts = { 'new-low': 0, strong: 0, routine: 0 };
-  for (const deal of deals) counts[deal.verdict] += 1;
-  return counts;
+function sortDeals(deals, sortKey) {
+  const list = deals.slice();
+  if (sortKey === 'pct') {
+    list.sort(function (a, b) { return discountPct(b) - discountPct(a); });
+  } else if (sortKey === 'saved') {
+    list.sort(function (a, b) { return dollarsSaved(b) - dollarsSaved(a); });
+  } else if (sortKey === 'low') {
+    list.sort(function (a, b) { return a.price - b.price; });
+  } else if (sortKey === 'high') {
+    list.sort(function (a, b) { return b.price - a.price; });
+  }
+  return list;
+}
+
+function totals(deals) {
+  let saved = 0;
+  let newLows = 0;
+  const stores = {};
+  for (const deal of deals) {
+    saved += dollarsSaved(deal);
+    if (deal.signal === 'NEW LOW') newLows += 1;
+    stores[deal.store] = (stores[deal.store] || 0) + 1;
+  }
+  return { count: deals.length, saved: saved, newLows: newLows, stores: stores };
 }

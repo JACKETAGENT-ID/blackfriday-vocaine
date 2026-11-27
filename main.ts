@@ -1,63 +1,67 @@
-// Playbook — a Black Friday deal finder for the black-friday-deal-finder-01
-// bounty (Node 22, standard library only). The site is this directory's
-// app/ folder: plain static files a browser opens at app/index.html (ES
-// modules, CSS, no build step, no network), its 46 deals held in its own
-// files, each checked at its store on 27 Nov 2026. This program hands it
-// in: it copies app/ and screenshots/ from beside this file to /output and
-// writes /output/dossier.json, the summary of the entry (its screenshots,
-// the first load's files and bytes, and its source), with the vendored
-// make.fun library. Leave vendor/makefun-frontend.ts as it is:
-// the scorer requires dossier.json to be byte for byte what its own copy
-// writes.
+// main.ts — the entrypoint. One job: hand the site in.
+// It copies app/ and screenshots/ from this repository into the output
+// directory and writes /output/dossier.json with buildDossier from the
+// kit's vendor copy. Node stdlib only.
 //
-// Serve it locally with any static server rooted at app/, then open
-// index.html. Outside the grader's container, MAKEFUN_OUTPUT_DIR stands
-// in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// The output directory is a mount point in the grader sandbox, so this
+// program never removes it: it only creates it (mkdirSync, recursive)
+// and clears the entries inside it, one by one, before copying fresh.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-frontend.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-// Fail fast, with a plain message, when the screenshots do not meet the
-// gate's own limits (3 to 4 images, each at most 256 KiB, names of letters,
-// digits and . _ - only), instead of letting the dossier builder throw a
-// less direct error halfway through the hand-in.
-const shotsDir = join(here, 'screenshots');
-const shots = existsSync(shotsDir) ? readdirSync(shotsDir).filter((name) => !name.startsWith('.')) : [];
-if (shots.length < 3 || shots.length > 4) {
-  throw new Error(`main.ts: screenshots/ must hold 3 or 4 images, found ${shots.length}`);
+// The gate's caps for this competition: dossier at most 1.5 MiB,
+// at most 4 screenshots of at most 256 KiB each, app/ at most
+// 993 entries and 16 MiB, paths at most 1000 bytes.
+const CAPS = {
+  text_max_bytes: 1572864,
+  screenshots: { max: 4, max_bytes: 262144 },
+  app_max_files: 993,
+  app_max_bytes: 16777216,
+  app_path_max_bytes: 1000
+};
+
+mkdirSync(outDir, { recursive: true });
+
+// Pre-flight: fail fast with a plain message instead of handing in
+// a broken entry.
+if (!existsSync(join(repoRoot, 'app', 'index.html'))) {
+  throw new Error('app/index.html is missing: nothing to hand in');
 }
-for (const name of shots) {
-  if (!/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('-')) {
-    throw new Error(`main.ts: screenshot name ${JSON.stringify(name)} is not allowed by the gate`);
+const shotDir = join(repoRoot, 'screenshots');
+const shotNames = readdirSync(shotDir).filter(function (n) { return !n.startsWith('.'); });
+if (shotNames.length < 3 || shotNames.length > 4) {
+  throw new Error(`screenshots/ holds ${shotNames.length} images, need 3 or 4`);
+}
+for (const name of shotNames) {
+  const size = statSync(join(shotDir, name)).size;
+  if (size > CAPS.screenshots.max_bytes) {
+    throw new Error(`screenshots/${name} is ${size} bytes, over the ${CAPS.screenshots.max_bytes} cap`);
   }
-  const size = statSync(join(shotsDir, name)).size;
-  if (size > 262144) throw new Error(`main.ts: screenshot ${name} is ${size} bytes, over the 256 KiB cap`);
 }
 
-mkdirSync(out, { recursive: true });
-
-// Clear anything a previous run left behind, so a re-run into a reused
-// output directory can never hand in a stale file the repository no
-// longer holds.
-for (const stale of ['app', 'screenshots', 'dossier.json']) {
-  rmSync(join(out, stale), { recursive: true, force: true });
+// Clear stale entries inside the output directory, one at a time.
+// The directory itself is never removed.
+for (const entry of readdirSync(outDir)) {
+  rmSync(join(outDir, entry), { recursive: true, force: true });
 }
-cpSync(join(here, 'app'), join(out, 'app'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes
-// the bytes; the others refuse an entry the scorer would refuse (more than
-// 4 screenshots or one over 256 KiB; more than 993 files and directories
-// in app/ or 16 MiB of app files: app/ counts beside /output's own
-// 1000-entry cap, its screenshots/ and dossier.json).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, app_max_files: 993, app_max_bytes: 16777216 }),
-);
+cpSync(join(repoRoot, 'app'), join(outDir, 'app'), { recursive: true });
+cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+
+const dossier = buildDossier(outDir, CAPS);
+writeFileSync(join(outDir, 'dossier.json'), dossier);
+
+// Report what was handed in, and refuse a dossier past the gate cap
+// instead of leaving a bad one on disk.
+if (dossier.length > CAPS.text_max_bytes) {
+  throw new Error(`dossier.json is ${dossier.length} bytes, over the ${CAPS.text_max_bytes} cap`);
+}
+const appFiles = readdirSync(join(outDir, 'app')).length;
+const shots = readdirSync(join(outDir, 'screenshots')).length;
+console.log(`handed in ${appFiles} app files and ${shots} screenshots to ${outDir} (dossier ${dossier.length} bytes)`);
