@@ -34,15 +34,50 @@ if (!existsSync(join(repoRoot, 'app', 'index.html'))) {
   throw new Error('app/index.html is missing: nothing to hand in');
 }
 const shotDir = join(repoRoot, 'screenshots');
-const shotNames = readdirSync(shotDir).filter(function (n) { return !n.startsWith('.'); });
+const shotNames = readdirSync(shotDir)
+  .filter(function (n) { return !n.startsWith('.'); })
+  .sort();
 if (shotNames.length < 3 || shotNames.length > 4) {
   throw new Error(`screenshots/ holds ${shotNames.length} images, need 3 or 4`);
 }
 for (const name of shotNames) {
-  const size = statSync(join(shotDir, name)).size;
+  const shotPath = join(shotDir, name);
+  if (!statSync(shotPath).isFile()) {
+    throw new Error(`screenshots/${name} is not a regular file`);
+  }
+  const size = statSync(shotPath).size;
+  if (size === 0) {
+    throw new Error(`screenshots/${name} is empty`);
+  }
   if (size > CAPS.screenshots.max_bytes) {
     throw new Error(`screenshots/${name} is ${size} bytes, over the ${CAPS.screenshots.max_bytes} cap`);
   }
+}
+
+// Pre-flight: app/ must fit the gate's caps too — at most 993 entries,
+// 16 MiB in all, every path at most 1000 bytes.
+let appEntries = 0;
+let appBytes = 0;
+(function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = statSync(p);
+    appEntries += 1;
+    if (Buffer.byteLength(p, 'utf8') > CAPS.app_path_max_bytes) {
+      throw new Error(`app path over ${CAPS.app_path_max_bytes} bytes: ${p}`);
+    }
+    if (st.isDirectory()) {
+      walk(p);
+    } else {
+      appBytes += st.size;
+    }
+  }
+})(join(repoRoot, 'app'));
+if (appEntries > CAPS.app_max_files) {
+  throw new Error(`app/ holds ${appEntries} entries, over the ${CAPS.app_max_files} cap`);
+}
+if (appBytes > CAPS.app_max_bytes) {
+  throw new Error(`app/ is ${appBytes} bytes, over the ${CAPS.app_max_bytes} cap`);
 }
 
 // Clear stale entries inside the output directory, one at a time.
